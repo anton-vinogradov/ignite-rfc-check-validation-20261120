@@ -35,3 +35,37 @@ jobs:
           persist-credentials: false
       - working-directory: .github/public-behavior
         run: python3 -m unittest discover -s tests
+
+  reviewer-warning:
+    name: Verify reviewer warning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: anton-vinogradov/ignite
+          ref: b61d03404650b9246e4aec052999193e61f09a74
+          sparse-checkout: .github/public-behavior
+          persist-credentials: false
+      - name: Report a public API change with an RFC
+        working-directory: .github/public-behavior
+        env:
+          PUBLIC_BEHAVIOR_REVIEW_WARNING: 'true'
+        run: |
+          python3 - <<'PY'
+          from check_pull_request import check
+          from check_summary import report
+          from contract_diff import compare_sources
+
+          path = "modules/core/src/main/java/org/apache/ignite/Cache.java"
+          before = "package org.apache.ignite; public interface Cache {}"
+          after = "package org.apache.ignite; public interface Cache { int getTimeout(); }"
+          changes = compare_sources([(path, path)], {("before", path): before, ("after", path): after})
+          assert any("getTimeout" in fact for fact in changes[path]), changes
+          result = check([
+              {"filename": path, "status": "modified"},
+              {"filename": "rfcs/IGNITE-12345-cache-timeout.md", "status": "added"},
+          ], changes)
+          assert result.advisory, result.reason
+          report(True, result.reason, result.author, result.reviewer, result.paths,
+                 advisory=result.advisory, changes=result.changes)
+          PY
