@@ -1,0 +1,218 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.cache.distributed.near;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.processors.affinity.AffinityTopologyVersion;
+import org.apache.ignite.internal.processors.cache.CacheObject;
+import org.apache.ignite.internal.processors.cache.GridCacheReturn;
+import org.apache.ignite.internal.processors.cache.distributed.GridDistributedTxPrepareResponse;
+import org.apache.ignite.internal.processors.cache.transactions.IgniteTxKey;
+import org.apache.ignite.internal.processors.cache.version.GridCacheVersion;
+import org.apache.ignite.internal.util.tostring.GridToStringInclude;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.apache.ignite.lang.IgniteUuid;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Near cache prepare response.
+ */
+public class GridNearTxPrepareResponse extends GridDistributedTxPrepareResponse {
+    /** Versions that are less than lock version ({@link #version()}). */
+    @GridToStringInclude
+    @Order(0)
+    @Nullable Collection<GridCacheVersion> pending;
+
+    /** Future ID.  */
+    @Order(1)
+    IgniteUuid futId;
+
+    /** Mini future ID. */
+    @Order(2)
+    int miniId;
+
+    /** DHT version. */
+    @Order(3)
+    GridCacheVersion dhtVer;
+
+    /** Write version. */
+    @Order(4)
+    GridCacheVersion writeVer;
+
+    /** Owned values to set on near node. */
+    @Order(5)
+    @GridToStringInclude
+    @Nullable Collection<KeyedVersionedValue> ownedVals;
+
+    /** Cache return value. */
+    @Order(6)
+    GridCacheReturn retVal;
+
+    /** Keys that did not pass the filter. */
+    @Order(7)
+    @Nullable Collection<IgniteTxKey> filterFailedKeys;
+
+    /** Topology version, which is set when client node should remap lock request. */
+    @Order(8)
+    @Nullable AffinityTopologyVersion clientRemapVer;
+
+    /** One-phase commit on primary flag. */
+    @Order(9)
+    boolean onePhaseCommit;
+
+    /**
+     * Empty constructor.
+     */
+    public GridNearTxPrepareResponse() {
+        // No-op.
+    }
+
+    /**
+     * @param part Partition.
+     * @param xid Xid version.
+     * @param futId Future ID.
+     * @param miniId Mini future ID.
+     * @param dhtVer DHT version.
+     * @param writeVer Write version.
+     * @param retVal Return value.
+     * @param err Error.
+     * @param clientRemapVer Not {@code null} if client node should remap transaction.
+     * @param addDepInfo Deployment info flag.
+     */
+    public GridNearTxPrepareResponse(
+        int part,
+        GridCacheVersion xid,
+        IgniteUuid futId,
+        int miniId,
+        GridCacheVersion dhtVer,
+        GridCacheVersion writeVer,
+        GridCacheReturn retVal,
+        @Nullable Throwable err,
+        @Nullable AffinityTopologyVersion clientRemapVer,
+        boolean onePhaseCommit,
+        boolean addDepInfo
+    ) {
+        super(part, xid, err, addDepInfo);
+
+        assert futId != null;
+        assert dhtVer != null;
+
+        this.futId = futId;
+        this.miniId = miniId;
+        this.dhtVer = dhtVer;
+        this.writeVer = writeVer;
+        this.retVal = retVal;
+        this.clientRemapVer = clientRemapVer;
+        this.onePhaseCommit = onePhaseCommit;
+    }
+
+    /** @return One-phase commit on primary flag. */
+    public boolean onePhaseCommit() {
+        return onePhaseCommit;
+    }
+
+    /** @return Topology version, which is set when client node should remap lock request. */
+    @Nullable public AffinityTopologyVersion clientRemapVersion() {
+        return clientRemapVer;
+    }
+
+    /**
+     * @return Versions that are less than lock version ({@link #version()}).
+     */
+    public @Nullable Collection<GridCacheVersion> pending() {
+        return pending;
+    }
+
+    /**
+     * @param pending New versions that are less than lock version ({@link #version()}).
+     */
+    public void pending(@Nullable Collection<GridCacheVersion> pending) {
+        this.pending = pending;
+    }
+
+    /** @return Mini future ID. */
+    public int miniId() {
+        return miniId;
+    }
+
+    /** @return Future ID. */
+    public IgniteUuid futureId() {
+        return futId;
+    }
+
+    /** @return DHT version. */
+    public GridCacheVersion dhtVersion() {
+        return dhtVer;
+    }
+
+    /** @return Write version. */
+    public GridCacheVersion writeVersion() {
+        return writeVer;
+    }
+
+    /**
+     * Adds owned value.
+     *
+     * @param key Key.
+     * @param ver DHT version.
+     * @param val Value.
+     */
+    public void addOwnedValue(IgniteTxKey key, GridCacheVersion ver, CacheObject val) {
+        if (val == null)
+            return;
+
+        if (ownedVals == null)
+            ownedVals = new ArrayList<>();
+
+        ownedVals.add(new KeyedVersionedValue(key, val, ver));
+    }
+
+    /**
+     * @return Owned values to set on near node.
+     */
+    public Collection<KeyedVersionedValue> ownedValues() {
+        return ownedVals == null ? Collections.emptyList() : Collections.unmodifiableCollection(ownedVals);
+    }
+
+    /** @return Cache return value. */
+    public GridCacheReturn returnValue() {
+        return retVal;
+    }
+
+    /**
+     * @param filterFailedKeys Keys that did not pass the filter.
+     */
+    public void filterFailedKeys(@Nullable Collection<IgniteTxKey> filterFailedKeys) {
+        this.filterFailedKeys = filterFailedKeys;
+    }
+
+    /**
+     * @return New keys that did not pass the filter.
+     */
+    public @Nullable Collection<IgniteTxKey> filterFailedKeys() {
+        return filterFailedKeys;
+    }
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridNearTxPrepareResponse.class, this, "super", super.toString());
+    }
+}

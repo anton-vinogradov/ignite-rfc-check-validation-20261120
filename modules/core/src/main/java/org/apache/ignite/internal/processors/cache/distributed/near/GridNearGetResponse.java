@@ -1,0 +1,176 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.cache.distributed.near;
+
+import java.util.Collection;
+import java.util.Collections;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.processors.affinity.AffinityTopologyVersion;
+import org.apache.ignite.internal.processors.cache.GridCacheDeployable;
+import org.apache.ignite.internal.processors.cache.GridCacheEntryInfo;
+import org.apache.ignite.internal.processors.cache.GridCacheIdMessage;
+import org.apache.ignite.internal.processors.cache.version.GridCacheVersion;
+import org.apache.ignite.internal.util.ErrorMessage;
+import org.apache.ignite.internal.util.GridLeanSet;
+import org.apache.ignite.internal.util.tostring.GridToStringExclude;
+import org.apache.ignite.internal.util.tostring.GridToStringInclude;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.apache.ignite.lang.IgniteUuid;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Get response.
+ */
+public class GridNearGetResponse extends GridCacheIdMessage implements GridCacheDeployable {
+    /** Future ID. */
+    @Order(0)
+    IgniteUuid futId;
+
+    /** Sub ID. */
+    @Order(1)
+    IgniteUuid miniId;
+
+    /** Version. */
+    @GridToStringExclude
+    @Order(value = 2, deprecatedBy = "UNUSED_CACHE_MSG_FIELDS_DEPRECATED_FEATURE")
+    GridCacheVersion ver;
+
+    /** Result. */
+    @GridToStringInclude
+    @Order(3)
+    Collection<GridCacheEntryInfo> entries;
+
+    /** Keys to retry due to ownership shift. */
+    @GridToStringInclude
+    @Order(4)
+    Collection<Integer> invalidParts = new GridLeanSet<>();
+
+    /** Topology version if invalid partitions is not empty. */
+    @Order(5)
+    AffinityTopologyVersion topVer;
+
+    /** Error message. */
+    @Order(6)
+    @Nullable ErrorMessage errMsg;
+
+    /**
+     * Empty constructor.
+     */
+    public GridNearGetResponse() {
+        // No-op.
+    }
+
+    /**
+     * @param cacheId Cache ID.
+     * @param futId Future ID.
+     * @param miniId Sub ID.
+     * @param addDepInfo Deployment info.
+     */
+    public GridNearGetResponse(
+        int cacheId,
+        IgniteUuid futId,
+        IgniteUuid miniId,
+        boolean addDepInfo
+    ) {
+        assert futId != null;
+
+        this.cacheId = cacheId;
+        this.futId = futId;
+        this.miniId = miniId;
+        this.addDepInfo = addDepInfo;
+    }
+
+    /** @return Future ID. */
+    public IgniteUuid futureId() {
+        return futId;
+    }
+
+    /** @return Sub ID. */
+    public IgniteUuid miniId() {
+        return miniId;
+    }
+
+    /**
+     * @return Entries.
+     */
+    public Collection<GridCacheEntryInfo> entries() {
+        return entries != null ? entries : Collections.emptyList();
+    }
+
+    /**
+     * @param entries Entries.
+     */
+    public void entries(Collection<GridCacheEntryInfo> entries) {
+        this.entries = entries;
+    }
+
+    /**
+     * @return Failed filter set.
+     */
+    public Collection<Integer> invalidPartitions() {
+        return invalidParts;
+    }
+
+    /**
+     * @param invalidParts Failed filter set.
+     */
+    public void invalidPartitions(Collection<Integer> invalidParts) {
+        this.invalidParts = invalidParts;
+    }
+
+    /**
+     * @param invalidParts Partitions to retry due to ownership shift.
+     * @param topVer Topology version.
+     */
+    public void invalidPartitions(Collection<Integer> invalidParts, @NotNull AffinityTopologyVersion topVer) {
+        this.invalidParts = invalidParts;
+        this.topVer = topVer;
+    }
+
+    /**
+     * @return Topology version if this response has invalid partitions.
+     */
+    @Override public AffinityTopologyVersion topologyVersion() {
+        return topVer != null ? topVer : super.topologyVersion();
+    }
+
+    /** {@inheritDoc} */
+    @Override public @Nullable Throwable error() {
+        return ErrorMessage.error(errMsg);
+    }
+
+    /**
+     * @param err Error.
+     */
+    public void error(@Nullable Throwable err) {
+        if (err != null)
+            errMsg = new ErrorMessage(err);
+    }
+
+    /** {@inheritDoc} */
+    @Override public boolean addDeploymentInfo() {
+        return addDepInfo;
+    }
+
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridNearGetResponse.class, this);
+    }
+}

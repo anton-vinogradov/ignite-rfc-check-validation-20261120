@@ -1,0 +1,413 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.cache.distributed;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Map;
+import java.util.UUID;
+import org.apache.ignite.IgniteLogger;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.processors.cache.GridCacheSharedContext;
+import org.apache.ignite.internal.processors.cache.transactions.IgniteInternalTx;
+import org.apache.ignite.internal.processors.cache.transactions.IgniteTxEntry;
+import org.apache.ignite.internal.processors.cache.transactions.IgniteTxKey;
+import org.apache.ignite.internal.processors.cache.transactions.IgniteTxState;
+import org.apache.ignite.internal.processors.cache.transactions.IgniteTxStateAware;
+import org.apache.ignite.internal.processors.cache.version.GridCacheVersion;
+import org.apache.ignite.internal.util.tostring.GridToStringBuilder;
+import org.apache.ignite.internal.util.tostring.GridToStringExclude;
+import org.apache.ignite.internal.util.tostring.GridToStringInclude;
+import org.apache.ignite.internal.util.typedef.F;
+import org.apache.ignite.transactions.TransactionConcurrency;
+import org.apache.ignite.transactions.TransactionIsolation;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Transaction prepare request for optimistic and eventually consistent
+ * transactions.
+ */
+public class GridDistributedTxPrepareRequest extends GridDistributedBaseMessage implements IgniteTxStateAware {
+    /** */
+    private static final int NEED_RETURN_VALUE_FLAG_MASK = 0x01;
+
+    /** */
+    private static final int INVALIDATE_FLAG_MASK = 0x02;
+
+    /** */
+    private static final int ONE_PHASE_COMMIT_FLAG_MASK = 0x04;
+
+    /** */
+    private static final int LAST_REQ_FLAG_MASK = 0x08;
+
+    /** */
+    private static final int SYSTEM_TX_FLAG_MASK = 0x10;
+
+    /** */
+    public static final int STORE_WRITE_THROUGH_FLAG_MASK = 0x20;
+
+    /** Thread ID. */
+    @Order(0)
+    @GridToStringInclude
+    public long threadId;
+
+    /** Transaction concurrency. */
+    @Order(1)
+    @GridToStringInclude
+    public TransactionConcurrency concurrency;
+
+    /** Transaction isolation. */
+    @Order(2)
+    @GridToStringInclude
+    public TransactionIsolation isolation;
+
+    /** Commit version for EC transactions. */
+    @Order(3)
+    @GridToStringInclude
+    public GridCacheVersion writeVer;
+
+    /** Transaction timeout. */
+    @Order(4)
+    @GridToStringInclude
+    public long timeout;
+
+    /** Transaction read set. */
+    @Order(5)
+    @GridToStringInclude
+    public @Nullable Collection<IgniteTxEntry> reads;
+
+    /** Transaction write entries. */
+    @Order(6)
+    @GridToStringInclude
+    public @Nullable Collection<IgniteTxEntry> writes;
+
+    /** Keys whose DHT version has to be verified on the remote node. */
+    @Order(7)
+    @GridToStringInclude
+    public Collection<IgniteTxKey> dhtVerKeys;
+
+    /** Expected transaction size. */
+    @Order(8)
+    public int txSize;
+
+    /** Transaction nodes mapping (primary node -> related backup nodes). */
+    @Order(9)
+    public Map<UUID, Collection<UUID>> txNodes;
+
+    /** IO policy. */
+    @Order(10)
+    public byte plc;
+
+    /** Transient TX state. */
+    private IgniteTxState txState;
+
+    /** */
+    @Order(11)
+    @GridToStringExclude
+    public byte flags;
+
+    /** Application attributes. */
+    @GridToStringExclude
+    private @Nullable Map<String, String> appAttrs;
+
+    /**
+     * Empty constructor.
+     */
+    public GridDistributedTxPrepareRequest() {
+        /* No-op. */
+    }
+
+    /**
+     * @param tx Cache transaction.
+     * @param timeout Transactions timeout.
+     * @param reads Read entries.
+     * @param writes Write entries.
+     * @param txNodes Transaction nodes mapping.
+     * @param retVal Return value flag.
+     * @param last Last request flag.
+     * @param onePhaseCommit One phase commit flag.
+     */
+    public GridDistributedTxPrepareRequest(
+        IgniteInternalTx tx,
+        long timeout,
+        @Nullable Collection<IgniteTxEntry> reads,
+        @Nullable Collection<IgniteTxEntry> writes,
+        Map<UUID, Collection<UUID>> txNodes,
+        boolean retVal,
+        boolean last,
+        boolean onePhaseCommit
+    ) {
+        super(tx.xidVersion(), 0, false);
+
+        writeVer = tx.writeVersion();
+        threadId = tx.threadId();
+        concurrency = tx.concurrency();
+        isolation = tx.isolation();
+        txSize = tx.size();
+        plc = tx.ioPolicy();
+
+        this.timeout = timeout;
+        this.reads = reads;
+        this.writes = writes;
+        this.txNodes = txNodes;
+
+        setFlag(tx.system(), SYSTEM_TX_FLAG_MASK);
+        setFlag(retVal, NEED_RETURN_VALUE_FLAG_MASK);
+        setFlag(tx.isInvalidate(), INVALIDATE_FLAG_MASK);
+        setFlag(onePhaseCommit, ONE_PHASE_COMMIT_FLAG_MASK);
+        setFlag(last, LAST_REQ_FLAG_MASK);
+    }
+
+    /**
+     * @return Flag indicating whether transaction needs return value.
+     */
+    public final boolean needReturnValue() {
+        return isFlag(NEED_RETURN_VALUE_FLAG_MASK);
+    }
+
+    /**
+     * @param retVal Need return value.
+     */
+    public final void needReturnValue(boolean retVal) {
+        setFlag(retVal, NEED_RETURN_VALUE_FLAG_MASK);
+    }
+
+    /**
+     * @return Transaction nodes mapping.
+     */
+    public Map<UUID, Collection<UUID>> transactionNodes() {
+        return txNodes;
+    }
+
+    /**
+     * @return System flag.
+     */
+    public final boolean system() {
+        return isFlag(SYSTEM_TX_FLAG_MASK);
+    }
+
+    /**
+     * @return Flag indicating whether transaction use cache store.
+     */
+    public boolean storeWriteThrough() {
+        return isFlag(STORE_WRITE_THROUGH_FLAG_MASK);
+    }
+
+    /**
+     * @param storeWriteThrough Store write through value.
+     */
+    public void storeWriteThrough(boolean storeWriteThrough) {
+        if (storeWriteThrough)
+            flags |= STORE_WRITE_THROUGH_FLAG_MASK;
+        else
+            flags &= ~STORE_WRITE_THROUGH_FLAG_MASK;
+    }
+
+    /**
+     * @return IO policy.
+     */
+    public byte policy() {
+        return plc;
+    }
+
+    /**
+     * @param key Key whose DHT version is verified on the remote node.
+     */
+    public void addDhtVersionKey(IgniteTxKey key) {
+        if (dhtVerKeys == null)
+            dhtVerKeys = new ArrayList<>();
+
+        dhtVerKeys.add(key);
+    }
+
+    /**
+     * @return Keys whose DHT version is verified.
+     */
+    public Collection<IgniteTxKey> dhtVersionKeys() {
+        return F.emptyIfNull(dhtVerKeys);
+    }
+
+    /**
+     * @return Thread ID.
+     */
+    public long threadId() {
+        return threadId;
+    }
+
+    /**
+     * @return Commit version.
+     */
+    public GridCacheVersion writeVersion() {
+        return writeVer;
+    }
+
+    /**
+     * @return Invalidate flag.
+     */
+    public boolean isInvalidate() {
+        return isFlag(INVALIDATE_FLAG_MASK);
+    }
+
+    /**
+     * @return Transaction timeout.
+     */
+    public long timeout() {
+        return timeout;
+    }
+
+    /**
+     * @return Concurrency.
+     */
+    public TransactionConcurrency concurrency() {
+        return concurrency;
+    }
+
+    /**
+     * @return Isolation level.
+     */
+    public TransactionIsolation isolation() {
+        return isolation;
+    }
+
+    /**
+     * @return Read set.
+     */
+    public @Nullable Collection<IgniteTxEntry> reads() {
+        return reads;
+    }
+
+    /**
+     * @return Write entries.
+     */
+    public @Nullable Collection<IgniteTxEntry> writes() {
+        return writes;
+    }
+
+    /**
+     * @param reads Reads.
+     */
+    public void reads(Collection<IgniteTxEntry> reads) {
+        this.reads = reads;
+    }
+
+    /**
+     * @param writes Writes.
+     */
+    public void writes(Collection<IgniteTxEntry> writes) {
+        this.writes = writes;
+    }
+
+    /**
+     * @return Expected transaction size.
+     */
+    public int txSize() {
+        return txSize;
+    }
+
+    /**
+     * @return One phase commit flag.
+     */
+    public boolean onePhaseCommit() {
+        return isFlag(ONE_PHASE_COMMIT_FLAG_MASK);
+    }
+
+    /**
+     * @return {@code True} if this is last prepare request for node.
+     */
+    public boolean last() {
+        return isFlag(LAST_REQ_FLAG_MASK);
+    }
+
+    /**
+     * @return Application attributes, or {@code null} if not set.
+     */
+    public Map<String, String> applicationAttributes() {
+        return appAttrs;
+    }
+
+    /**
+     * @param appAttrs Application attributes.
+     */
+    public void applicationAttributes(Map<String, String> appAttrs) {
+        this.appAttrs = appAttrs;
+    }
+
+    /** {@inheritDoc} */
+    @Override public IgniteTxState txState() {
+        return txState;
+    }
+
+    /** {@inheritDoc} */
+    @Override public void txState(IgniteTxState txState) {
+        this.txState = txState;
+    }
+
+    /** {@inheritDoc} */
+    @Override public boolean addDeploymentInfo() {
+        return addDepInfo || forceAddDepInfo;
+    }
+
+    /** {@inheritDoc} */
+    @Override public IgniteLogger messageLogger(GridCacheSharedContext<?, ?> ctx) {
+        return ctx.txPrepareMessageLogger();
+    }
+
+    /**
+     * Sets flag mask.
+     *
+     * @param flag Set or clear.
+     * @param mask Mask.
+     */
+    private void setFlag(boolean flag, int mask) {
+        flags = flag ? (byte)(flags | mask) : (byte)(flags & ~mask);
+    }
+
+    /**
+     * Reags flag mask.
+     *
+     * @param mask Mask to read.
+     * @return Flag value.
+     */
+    private boolean isFlag(int mask) {
+        return (flags & mask) != 0;
+    }
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        StringBuilder flags = new StringBuilder();
+
+        if (needReturnValue())
+            appendFlag(flags, "retVal");
+
+        if (isInvalidate())
+            appendFlag(flags, "invalidate");
+
+        if (onePhaseCommit())
+            appendFlag(flags, "onePhase");
+
+        if (last())
+            appendFlag(flags, "last");
+
+        if (system())
+            appendFlag(flags, "sys");
+
+        return GridToStringBuilder.toString(GridDistributedTxPrepareRequest.class, this,
+            "flags", flags.toString(),
+            "super", super.toString());
+    }
+}

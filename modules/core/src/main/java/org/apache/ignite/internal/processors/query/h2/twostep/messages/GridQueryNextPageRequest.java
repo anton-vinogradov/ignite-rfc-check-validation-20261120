@@ -1,0 +1,108 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.query.h2.twostep.messages;
+
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.apache.ignite.plugin.extensions.communication.AbstractMessage;
+
+/**
+ * Request to fetch next page.
+ */
+public class GridQueryNextPageRequest extends AbstractMessage {
+    /** */
+    @Order(0)
+    long qryReqId;
+
+    /** */
+    @Order(1)
+    int segmentId;
+
+    /** */
+    @Order(2)
+    int qry;
+
+    /** */
+    @Order(3)
+    int pageSize;
+
+    /** */
+    @Order(4)
+    byte flags;
+
+    /**
+     * Default constructor.
+     */
+    public GridQueryNextPageRequest() {
+        // No-op.
+    }
+
+    /**
+     * @param qryReqId Query request ID.
+     * @param qry Query.
+     * @param segmentId Index segment ID.
+     * @param pageSize Page size.
+     * @param flags Flags.
+     */
+    public GridQueryNextPageRequest(long qryReqId, int qry, int segmentId, int pageSize, byte flags) {
+        this.qryReqId = qryReqId;
+        this.qry = qry;
+        this.segmentId = segmentId;
+        this.pageSize = pageSize;
+        this.flags = flags;
+    }
+
+    /**
+     * @return Flags.
+     */
+    public byte flags() {
+        return flags;
+    }
+
+    /**
+     * @return Query request ID.
+     */
+    public long queryRequestId() {
+        return qryReqId;
+    }
+
+    /**
+     * @return Query.
+     */
+    public int query() {
+        return qry;
+    }
+
+    /** @return Index segment ID */
+    public int segmentId() {
+        return segmentId;
+    }
+
+    /**
+     * @return Page size.
+     */
+    public int pageSize() {
+        return pageSize;
+    }
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridQueryNextPageRequest.class, this);
+    }
+
+}

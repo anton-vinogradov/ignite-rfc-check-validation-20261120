@@ -1,0 +1,196 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.cache.distributed.dht;
+
+import java.util.Collection;
+import java.util.UUID;
+import org.apache.ignite.cache.CacheWriteSynchronizationMode;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.processors.affinity.AffinityTopologyVersion;
+import org.apache.ignite.internal.processors.cache.distributed.GridDistributedTxFinishRequest;
+import org.apache.ignite.internal.processors.cache.version.GridCacheVersion;
+import org.apache.ignite.internal.util.tostring.GridToStringExclude;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.apache.ignite.internal.util.typedef.internal.U;
+import org.apache.ignite.lang.IgniteUuid;
+import org.jetbrains.annotations.NotNull;
+
+/**
+ * Near transaction finish request.
+ */
+public class GridDhtTxFinishRequest extends GridDistributedTxFinishRequest {
+    /** Near node ID. */
+    @GridToStringExclude
+    @Order(value = 0, deprecatedBy = "DHT_TX_FINISH_NEAR_NODE_ID_DEPRECATED_FEATURE")
+    UUID nearNodeId;
+
+    /** Mini future ID. */
+    @Order(1)
+    int miniId;
+
+    /** */
+    @Order(2)
+    Collection<PartitionUpdateCountersMessage> updCntrs;
+
+    /**
+     * Empty constructor.
+     */
+    public GridDhtTxFinishRequest() {
+        // No-op.
+    }
+
+    /**
+     * @param futId Future ID.
+     * @param miniId Mini future ID.
+     * @param topVer Topology version.
+     * @param xidVer Transaction ID.
+     * @param commitVer Commit version.
+     * @param commit Commit flag.
+     * @param invalidate Invalidate flag.
+     * @param plc IO policy.
+     * @param sysInvalidate System invalidation flag.
+     * @param syncMode Write synchronization mode.
+     * @param baseVer Base version.
+     * @param committedVers Committed versions.
+     * @param rolledbackVers Rolled back versions.
+     * @param retVal Need return value
+     * @param waitRemoteTxs Wait remote transactions flag
+     * @param updCntrs Update counters for Tx.
+     */
+    public GridDhtTxFinishRequest(
+        IgniteUuid futId,
+        int miniId,
+        @NotNull AffinityTopologyVersion topVer,
+        GridCacheVersion xidVer,
+        GridCacheVersion commitVer,
+        boolean commit,
+        boolean invalidate,
+        byte plc,
+        boolean sysInvalidate,
+        CacheWriteSynchronizationMode syncMode,
+        GridCacheVersion baseVer,
+        Collection<GridCacheVersion> committedVers,
+        Collection<GridCacheVersion> rolledbackVers,
+        boolean retVal,
+        boolean waitRemoteTxs,
+        Collection<PartitionUpdateCountersMessage> updCntrs
+    ) {
+        super(
+            xidVer,
+            futId,
+            topVer,
+            commitVer,
+            commit,
+            invalidate,
+            plc,
+            syncMode,
+            baseVer,
+            committedVers,
+            rolledbackVers);
+
+        assert miniId != 0;
+
+        this.miniId = miniId;
+        this.updCntrs = updCntrs;
+
+        needReturnValue(retVal);
+        waitRemoteTransactions(waitRemoteTxs);
+        systemInvalidate(sysInvalidate);
+    }
+
+    /**
+     * @return Mini ID.
+     */
+    public int miniId() {
+        return miniId;
+    }
+
+    /**
+     * @return System invalidate flag.
+     */
+    public boolean isSystemInvalidate() {
+        return isFlag(SYS_INVALIDATE_FLAG_MASK);
+    }
+
+    /**
+     * @param sysInvalidate System invalidation flag.
+     */
+    private void systemInvalidate(boolean sysInvalidate) {
+        setFlag(sysInvalidate, SYS_INVALIDATE_FLAG_MASK);
+    }
+
+    /**
+     * @return Check committed flag.
+     */
+    public boolean checkCommitted() {
+        return isFlag(CHECK_COMMITTED_FLAG_MASK);
+    }
+
+    /**
+     * @param checkCommitted Check committed flag.
+     */
+    public void checkCommitted(boolean checkCommitted) {
+        setFlag(checkCommitted, CHECK_COMMITTED_FLAG_MASK);
+    }
+
+    /**
+     * @return {@code True}
+     */
+    public boolean waitRemoteTransactions() {
+        return isFlag(WAIT_REMOTE_TX_FLAG_MASK);
+    }
+
+    /**
+     * @param waitRemoteTxs Wait remote transactions flag.
+     */
+    private void waitRemoteTransactions(boolean waitRemoteTxs) {
+        setFlag(waitRemoteTxs, WAIT_REMOTE_TX_FLAG_MASK);
+    }
+
+    /**
+     * @return Flag indicating whether transaction needs return value.
+     */
+    public boolean needReturnValue() {
+        return isFlag(NEED_RETURN_VALUE_FLAG_MASK);
+    }
+
+    /**
+     * @param retVal Need return value.
+     */
+    public void needReturnValue(boolean retVal) {
+        setFlag(retVal, NEED_RETURN_VALUE_FLAG_MASK);
+    }
+
+    /**
+     * @return Partition counters update deferred until transaction commit.
+     */
+    public Collection<PartitionUpdateCountersMessage> updateCounters() {
+        return updCntrs;
+    }
+
+
+    /** {@inheritDoc} */
+    @Override public int stripeIdx() {
+        return U.safeAbs(version().hashCode());
+    }
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridDhtTxFinishRequest.class, this, super.toString());
+    }
+}

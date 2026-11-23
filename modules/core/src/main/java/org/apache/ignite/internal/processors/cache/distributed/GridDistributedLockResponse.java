@@ -1,0 +1,166 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.cache.distributed;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.apache.ignite.IgniteLogger;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.processors.cache.CacheObject;
+import org.apache.ignite.internal.processors.cache.GridCacheSharedContext;
+import org.apache.ignite.internal.processors.cache.version.GridCacheVersion;
+import org.apache.ignite.internal.util.ErrorMessage;
+import org.apache.ignite.internal.util.tostring.GridToStringInclude;
+import org.apache.ignite.internal.util.typedef.F;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.apache.ignite.lang.IgniteUuid;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Lock response message.
+ */
+@SuppressWarnings("AssignmentOrReturnOfFieldWithMutableType")
+public class GridDistributedLockResponse extends GridDistributedBaseMessage {
+    /** Future ID. */
+    @Order(0)
+    public IgniteUuid futId;
+
+    /** Error. */
+    @Order(1)
+    public ErrorMessage errMsg;
+
+    /** Values. */
+    @GridToStringInclude
+    @Order(2)
+    public List<CacheObject> vals;
+
+    /**
+     * Empty constructor.
+     */
+    public GridDistributedLockResponse() {
+        /* No-op. */
+    }
+
+    /**
+     * @param cacheId Cache ID.
+     * @param lockVer Lock version.
+     * @param futId Future ID.
+     * @param cnt Key count.
+     */
+    public GridDistributedLockResponse(int cacheId,
+        GridCacheVersion lockVer,
+        IgniteUuid futId,
+        int cnt) {
+        super(lockVer, cnt, false);
+
+        assert futId != null;
+
+        this.cacheId = cacheId;
+        this.futId = futId;
+
+        vals = new ArrayList<>(cnt);
+    }
+
+    /**
+     * @param cacheId Cache ID.
+     * @param lockVer Lock ID.
+     * @param futId Future ID.
+     * @param err Error.
+     */
+    public GridDistributedLockResponse(int cacheId,
+        GridCacheVersion lockVer,
+        IgniteUuid futId,
+        Throwable err) {
+        super(lockVer, 0, false);
+
+        assert futId != null;
+
+        this.cacheId = cacheId;
+        this.futId = futId;
+        errMsg = new ErrorMessage(err);
+    }
+
+    /**
+     * @param cacheId Cache ID.
+     * @param lockVer Lock ID.
+     * @param futId Future ID.
+     * @param cnt Count.
+     * @param err Error.
+     */
+    public GridDistributedLockResponse(int cacheId,
+        GridCacheVersion lockVer,
+        IgniteUuid futId,
+        int cnt,
+        Throwable err) {
+        super(lockVer, cnt, false);
+
+        assert futId != null;
+
+        this.cacheId = cacheId;
+        this.futId = futId;
+        errMsg = new ErrorMessage(err);
+
+        vals = new ArrayList<>(cnt);
+    }
+
+    /** @return Future ID. */
+    public IgniteUuid futureId() {
+        return futId;
+    }
+
+    /** {@inheritDoc} */
+    @Override public Throwable error() {
+        return ErrorMessage.error(errMsg);
+    }
+
+    /**
+     * @param val Value.
+     */
+    public void addValue(CacheObject val) {
+        vals.add(val);
+    }
+
+    /**
+     * @return Values size.
+     */
+    protected int valuesSize() {
+        return vals.size();
+    }
+
+    /**
+     * @param idx Index.
+     * @return Value for given index.
+     */
+    @Nullable public CacheObject value(int idx) {
+        if (!F.isEmpty(vals))
+            return vals.get(idx);
+
+        return null;
+    }
+
+    /** {@inheritDoc} */
+    @Override public IgniteLogger messageLogger(GridCacheSharedContext<?, ?> ctx) {
+        return ctx.txLockMessageLogger();
+    }
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridDistributedLockResponse.class, this,
+            "super", super.toString());
+    }
+}

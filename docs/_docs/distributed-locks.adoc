@@ -1,0 +1,83 @@
+// Licensed to the Apache Software Foundation (ASF) under one or more
+// contributor license agreements.  See the NOTICE file distributed with
+// this work for additional information regarding copyright ownership.
+// The ASF licenses this file to You under the Apache License, Version 2.0
+// (the "License"); you may not use this file except in compliance with
+// the License.  You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+= Distributed Locks
+
+== Overview
+
+Ignite transactions acquire distributed locks implicitly. However, there are certain use cases when you might need to
+acquire the locks explicitly. The `lock()` method of the `IgniteCache` API returns an instance of `java.util.concurrent.locks.Lock`
+that lets you define explicit distributed locks for any given key. Locks can also be acquired on a collection of objects using the
+`IgniteCache.lockAll()` method.
+
+[tabs]
+--
+tab:Java[]
+[source, java]
+----
+IgniteCache<String, Integer> cache = ignite.cache("myCache");
+
+// Create a lock for the given key
+Lock lock = cache.lock("keyLock");
+try {
+    // Acquire the lock
+    lock.lock();
+
+    cache.put("Hello", 11);
+    cache.put("World", 22);
+}
+finally {
+    // Release the lock
+    lock.unlock();
+}
+----
+--
+
+[NOTE]
+====
+[discrete]
+=== Atomicity Mode
+In Ignite, locks are supported only for the `TRANSACTIONAL` atomicity mode, which can be set via the
+`CacheConfiguration.atomicityMode` parameter.
+====
+
+== Lock Ownership
+
+Explicit locks are bound to the thread that acquired them: the lock must be released by the same thread. Locks acquired by a compute job,
+by the `Service.execute()` method, or by a service method invoked remotely or from a thin client, and not released by the time the method
+returns are released forcibly and a warning is logged, since otherwise they would be inherited by the next task executed by the same pool
+thread or never released at all. Locks acquired by a service method invoked locally through a service proxy belong to the calling thread
+and are not released.
+Thus, a lock can't be held across job continuations (`ComputeJobContinuation.holdcc()`) or failovers.
+
+If a lock is released externally (for example, it is killed with the link:sql-reference/operational-commands#kill-lock[KILL LOCK] command),
+`Lock.unlock()` throws `IllegalStateException` to signal that the code protected by the lock may have been executed without the lock held.
+
+== Locks and Transactions
+
+Explicit locks are not transactional and cannot not be used from within transactions (exception will be thrown).
+If you do need explicit locking within transactions, then you should use the `TransactionConcurrency.PESSIMISTIC` concurrency
+control for transactions which will acquire explicit locks for relevant cluster data requests.
+
+== Monitoring
+
+The node that acquired a lock reports how long explicit locks are held: the `MaxExplicitLockHoldTime` metric shows the
+maximum hold time of the locks currently held, the `CurrentExplicitLockHoldTime` metric shows the distribution of their
+hold times, and the `ReleasedExplicitLockHoldTime` metric shows the distribution of
+hold times of released locks, see link:monitoring-metrics/new-metrics#transactions[Transactions] metrics. The locks held at
+the moment are listed in the link:monitoring-metrics/system-views#cache_explicit_locks[CACHE_EXPLICIT_LOCKS] system view.
+
+`CurrentExplicitLockHoldTime` has a single bound of 60 seconds by default, so its last bucket is the number of locks held
+for longer than that. The bound is set in milliseconds and can be changed with
+`control.sh --metric --configure-histogram` (see link:tools/control-script#metric-configure-command[Metric configure command]).

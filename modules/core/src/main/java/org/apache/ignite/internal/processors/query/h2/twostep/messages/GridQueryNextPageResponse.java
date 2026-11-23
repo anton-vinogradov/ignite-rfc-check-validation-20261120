@@ -1,0 +1,209 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.query.h2.twostep.messages;
+
+import java.util.Collection;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.processors.affinity.AffinityTopologyVersion;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.apache.ignite.plugin.extensions.communication.AbstractMessage;
+import org.apache.ignite.plugin.extensions.communication.Message;
+
+/**
+ * Next page response.
+ */
+public class GridQueryNextPageResponse extends AbstractMessage {
+    /** */
+    @Order(0)
+    long qryReqId;
+
+    /** */
+    @Order(1)
+    int segmentId;
+
+    /** */
+    @Order(2)
+    int qry;
+
+    /** */
+    @Order(3)
+    int page;
+
+    /** */
+    @Order(4)
+    int allRows;
+
+    /** */
+    @Order(5)
+    int cols;
+
+    /** */
+    @Order(6)
+    Collection<Message> vals;
+
+    /**
+     * Note, columns count in plain row can differ from {@link #cols}.
+     * See {@code org.apache.ignite.internal.processors.query.h2.twostep.msg.GridH2ValueMessageFactory#toMessages}.
+     * See javadoc for {@code org.h2.result.ResultInterface#getVisibleColumnCount()} and {@code org.h2.result.ResultInterface#currentRow()}.
+     */
+    private Collection<?> plainRows;
+
+    /** */
+    @Order(7)
+    AffinityTopologyVersion retry;
+
+    /** Retry cause description. */
+    @Order(8)
+    String retryCause;
+
+    /** Last page flag. */
+    @Order(9)
+    boolean last;
+
+    /**
+     * Empty constructor.
+     */
+    public GridQueryNextPageResponse() {
+        // No-op.
+    }
+
+    /**
+     * @param qryReqId Query request ID.
+     * @param segmentId Index segment ID.
+     * @param qry Query.
+     * @param page Page.
+     * @param allRows All rows count.
+     * @param cols Number of columns in row.
+     * @param vals Values for rows in this page added sequentially.
+     * @param plainRows Not marshalled rows for local node.
+     * @param last Last page flag.
+     */
+    public GridQueryNextPageResponse(long qryReqId, int segmentId, int qry, int page, int allRows, int cols,
+        Collection<Message> vals, Collection<?> plainRows, boolean last) {
+        assert vals != null ^ plainRows != null;
+        assert cols > 0 : cols;
+
+        this.qryReqId = qryReqId;
+        this.segmentId = segmentId;
+        this.qry = qry;
+        this.page = page;
+        this.allRows = allRows;
+        this.cols = cols;
+        this.vals = vals;
+        this.plainRows = plainRows;
+        this.last = last;
+    }
+
+    /**
+     * @return Query request ID.
+     */
+    public long queryRequestId() {
+        return qryReqId;
+    }
+
+    /**
+     * @return Index segment ID.
+     */
+    public int segmentId() {
+        return segmentId;
+    }
+
+    /**
+     * @return Query.
+     */
+    public int query() {
+        return qry;
+    }
+
+    /**
+     * @return Page.
+     */
+    public int page() {
+        return page;
+    }
+
+    /**
+     * @return All rows.
+     */
+    public int allRows() {
+        return allRows;
+    }
+
+    /**
+     * @return Columns in row.
+     */
+    public int columns() {
+        return cols;
+    }
+
+    /**
+     * @return Values.
+     */
+    public Collection<Message> values() {
+        return vals;
+    }
+
+    /**
+     * @return Plain rows.
+     */
+    public Collection<?> plainRows() {
+        return plainRows;
+    }
+
+    /**
+     * @return Retry topology version.
+     */
+    public AffinityTopologyVersion retry() {
+        return retry;
+    }
+
+    /**
+     * @param retry Retry topology version.
+     */
+    public void retry(AffinityTopologyVersion retry) {
+        this.retry = retry;
+    }
+
+    /**
+     * @return Retry Ccause message.
+     */
+    public String retryCause() {
+        return retryCause;
+    }
+
+    /**
+     * @param retryCause Retry Ccause message.
+     */
+    public void retryCause(String retryCause) {
+        this.retryCause = retryCause;
+    }
+
+    /**
+     * @return Last page flag.
+     */
+    public boolean last() {
+        return last;
+    }
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridQueryNextPageResponse.class, this,
+            "valsSize", vals != null ? vals.size() : 0,
+            "rowsSize", plainRows != null ? plainRows.size() : 0);
+    }
+}

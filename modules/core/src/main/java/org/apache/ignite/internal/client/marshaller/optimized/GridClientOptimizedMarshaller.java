@@ -1,0 +1,97 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.client.marshaller.optimized;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.List;
+import org.apache.ignite.IgniteCheckedException;
+import org.apache.ignite.internal.MarshallerContextImpl;
+import org.apache.ignite.internal.client.marshaller.GridClientMarshaller;
+import org.apache.ignite.internal.marshaller.optimized.OptimizedMarshaller;
+import org.apache.ignite.internal.processors.rest.client.message.GridClientMessage;
+import org.apache.ignite.internal.util.typedef.internal.U;
+import org.apache.ignite.marshaller.Marshallers;
+import org.apache.ignite.plugin.PluginProvider;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Wrapper, that adapts {@link OptimizedMarshaller} to
+ * {@link GridClientMarshaller} interface.
+ */
+public class GridClientOptimizedMarshaller implements GridClientMarshaller {
+    /** ID. */
+    public static final byte ID = 1;
+
+    /** Optimized marshaller. */
+    protected final OptimizedMarshaller opMarsh;
+
+    /**
+     * Default constructor.
+     */
+    public GridClientOptimizedMarshaller() {
+        opMarsh = Marshallers.optimizedForSerializable();
+
+        opMarsh.setContext(new MarshallerContextImpl(null));
+    }
+
+    /**
+     * Constructor.
+     *
+     * @param plugins Plugins.
+     */
+    public GridClientOptimizedMarshaller(@Nullable List<PluginProvider> plugins) {
+        opMarsh = Marshallers.optimizedForSerializable();
+
+        opMarsh.setContext(new MarshallerContextImpl(plugins));
+    }
+
+    /** {@inheritDoc} */
+    @Override public ByteBuffer marshal(Object obj, int off) throws IOException {
+        try {
+            if (!(obj instanceof GridClientMessage))
+                throw new IOException("Message serialization of given type is not supported: " +
+                    obj.getClass().getName());
+
+            byte[] bytes = U.marshal(opMarsh, obj);
+
+            ByteBuffer buf = ByteBuffer.allocate(off + bytes.length);
+
+            buf.position(off);
+
+            buf.put(bytes);
+
+            buf.flip();
+
+            return buf;
+        }
+        catch (IgniteCheckedException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** {@inheritDoc} */
+    @Override public <T> T unmarshal(byte[] bytes) throws IOException {
+        try {
+            return U.unmarshal(opMarsh, bytes, null);
+        }
+        catch (IgniteCheckedException e) {
+            throw new IOException(e);
+        }
+    }
+}

@@ -1,0 +1,510 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.cache.distributed.dht.preloader;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.apache.ignite.cluster.ClusterNode;
+import org.apache.ignite.internal.Compress;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.managers.discovery.GridDiscoveryManager;
+import org.apache.ignite.internal.processors.affinity.AffinityTopologyVersion;
+import org.apache.ignite.internal.processors.cache.CacheAffinityChangeMessage;
+import org.apache.ignite.internal.processors.cache.distributed.dht.topology.GridDhtPartitionState;
+import org.apache.ignite.internal.processors.cache.version.GridCacheVersion;
+import org.apache.ignite.internal.util.ErrorMessage;
+import org.apache.ignite.internal.util.tostring.GridToStringExclude;
+import org.apache.ignite.internal.util.tostring.GridToStringInclude;
+import org.apache.ignite.internal.util.typedef.F;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Information about partitions of all nodes in topology. <br> Is sent by topology coordinator: when all {@link
+ * GridDhtPartitionsSingleMessage}s were received. <br> May be also compacted as part of {@link
+ * CacheAffinityChangeMessage} for node left or failed case.<br>
+ * Has to be prepared to send to another node and restored after receiving from another node.
+ *
+ * @see #prepareToSend()
+ * @see #received()
+ */
+public class GridDhtPartitionsFullMessage extends GridDhtPartitionsAbstractMessage {
+    /** */
+    private static final byte REBALANCED_FLAG_MASK = 0x01;
+
+    /** grpId -> FullMap */
+    @GridToStringInclude
+    private Map<Integer, GridDhtPartitionFullMap> parts;
+
+    /** Partitions without duplicated data. */
+    @Order(0)
+    @Compress
+    Map<Integer, GridDhtPartitionFullMap> locParts;
+
+    /** */
+    @Order(1)
+    Map<Integer, Integer> dupPartsData;
+
+    /** Partitions update counters. */
+    @Order(2)
+    @Compress
+    @GridToStringInclude
+    Map<Integer, CachePartitionFullCountersMap> partCntrs;
+
+    /** Partitions history suppliers. */
+    @Order(3)
+    @Compress
+    @GridToStringInclude
+    Map<UUID, Map<GroupPartitionIdPair, Long>> partHistSuppliers;
+
+    /** Partitions that must be cleared and re-loaded. */
+    @Order(4)
+    @Compress
+    @GridToStringInclude
+    Map<UUID, Map<Integer, Set<Integer>>> partsToReload;
+
+    /** Partition sizes. */
+    @Order(5)
+    Map<Integer, Map<Integer, Long>> partsSizes;
+
+    /** Topology version. */
+    @Order(6)
+    AffinityTopologyVersion topVer;
+
+    /**
+     * Exceptions in wire form. The logical {@code Map<UUID, Throwable>} is exposed via
+     * {@link #getErrorsMap()} / {@link #setErrorsMap(Map)}.
+     */
+    @Order(7)
+    @Compress
+    @GridToStringInclude
+    Map<UUID, ErrorMessage> errMsgs;
+
+    /** */
+    @Order(8)
+    AffinityTopologyVersion resTopVer;
+
+    /** */
+    @Order(9)
+    Map<Integer, CacheGroupAffinityMessage> joinedNodeAff;
+
+    /** */
+    @Order(10)
+    Map<Integer, CacheGroupAffinityMessage> idealAffDiff;
+
+    /** */
+    @Order(11)
+    byte flags;
+
+    /** */
+    @Order(12)
+    @GridToStringExclude
+    Map<Integer, int[]> lostParts;
+
+    /**
+     * Empty constructor.
+     */
+    public GridDhtPartitionsFullMessage() {
+        // No-op.
+    }
+
+    /**
+     * @param id Exchange ID.
+     * @param lastVer Last version.
+     * @param topVer Topology version. For messages not related to exchange may be {@link AffinityTopologyVersion#NONE}.
+     * @param partHistSuppliers Suppliers.
+     * @param partsToReload Partitions to reload.
+     */
+    public GridDhtPartitionsFullMessage(@Nullable GridDhtPartitionExchangeId id,
+        @Nullable GridCacheVersion lastVer,
+        @NotNull AffinityTopologyVersion topVer,
+        @Nullable Map<UUID, Map<GroupPartitionIdPair, Long>> partHistSuppliers,
+        @Nullable Map<UUID, Map<Integer, Set<Integer>>> partsToReload) {
+        super(id, lastVer);
+
+        assert id == null || topVer.equals(id.topologyVersion());
+
+        this.topVer = topVer;
+        this.partHistSuppliers = partHistSuppliers;
+        this.partsToReload = partsToReload;
+        partCntrs = new HashMap<>();
+    }
+
+    /** {@inheritDoc} */
+    @Override void copyStateTo(GridDhtPartitionsAbstractMessage msg) {
+        super.copyStateTo(msg);
+
+        GridDhtPartitionsFullMessage cp = (GridDhtPartitionsFullMessage)msg;
+
+        cp.parts = parts != null ? copyPartitionsMap(parts) : null;
+        cp.dupPartsData = dupPartsData;
+        cp.locParts = locParts;
+        cp.partCntrs = partCntrs;
+        cp.partHistSuppliers = partHistSuppliers;
+        cp.partsToReload = partsToReload;
+        cp.partsSizes = partsSizes;
+        cp.topVer = topVer;
+        cp.errMsgs = errMsgs;
+        cp.resTopVer = resTopVer;
+        cp.joinedNodeAff = joinedNodeAff;
+        cp.idealAffDiff = idealAffDiff;
+        cp.flags = flags;
+        cp.lostParts = lostParts;
+    }
+
+    /**
+     * @return Message copy.
+     */
+    public GridDhtPartitionsFullMessage copy() {
+        GridDhtPartitionsFullMessage cp = new GridDhtPartitionsFullMessage();
+
+        copyStateTo(cp);
+
+        return cp;
+    }
+
+    /**
+     * @param resTopVer Result topology version.
+     */
+    public void resultTopologyVersion(AffinityTopologyVersion resTopVer) {
+        this.resTopVer = resTopVer;
+    }
+
+    /**
+     * @return Result topology version.
+     */
+    public AffinityTopologyVersion resultTopologyVersion() {
+        return resTopVer;
+    }
+
+    /**
+     * @return Caches affinity for joining nodes.
+     */
+    @Nullable public Map<Integer, CacheGroupAffinityMessage> joinedNodeAffinity() {
+        return joinedNodeAff;
+    }
+
+    /**
+     * @param joinedNodeAff Caches affinity for joining nodes.
+     */
+    public void joinedNodeAffinity(Map<Integer, CacheGroupAffinityMessage> joinedNodeAff) {
+        this.joinedNodeAff = joinedNodeAff;
+    }
+
+    /**
+     * @return Difference with ideal affinity.
+     */
+    @Nullable public Map<Integer, CacheGroupAffinityMessage> idealAffinityDiff() {
+        return idealAffDiff;
+    }
+
+    /**
+     * @param idealAffDiff Difference with ideal affinity.
+     */
+    public void idealAffinityDiff(Map<Integer, CacheGroupAffinityMessage> idealAffDiff) {
+        this.idealAffDiff = idealAffDiff;
+    }
+
+    /**
+     * @return Local partitions.
+     */
+    public Map<Integer, GridDhtPartitionFullMap> partitions() {
+        if (parts == null)
+            parts = new HashMap<>();
+
+        return parts;
+    }
+
+    /**
+     * @param grpId Cache group ID.
+     * @return {@code True} if message contains full map for given cache.
+     */
+    public boolean containsGroup(int grpId) {
+        return parts != null && parts.containsKey(grpId);
+    }
+
+    /**
+     * @param grpId Cache group ID.
+     * @param fullMap Full partitions map.
+     * @param dupDataCache Optional ID of cache with the same partition state map.
+     */
+    public void addFullPartitionsMap(int grpId, GridDhtPartitionFullMap fullMap, @Nullable Integer dupDataCache) {
+        assert fullMap != null;
+
+        if (parts == null)
+            parts = new HashMap<>();
+
+        if (!parts.containsKey(grpId)) {
+            parts.put(grpId, fullMap);
+
+            if (dupDataCache != null) {
+                assert parts.containsKey(dupDataCache);
+
+                if (dupPartsData == null)
+                    dupPartsData = new HashMap<>();
+
+                dupPartsData.put(grpId, dupDataCache);
+            }
+        }
+    }
+
+    /**
+     * @param grpId Cache group ID.
+     * @param cntrMap Partition update counters.
+     */
+    public void addPartitionUpdateCounters(int grpId, CachePartitionFullCountersMap cntrMap) {
+        synchronized (partCntrs) {
+            partCntrs.putIfAbsent(grpId, cntrMap);
+        }
+    }
+
+    /**
+     * @param grpId Group id.
+     * @param lostParts Lost parts.
+     */
+    public void addLostPartitions(int grpId, Collection<Integer> lostParts) {
+        if (lostParts.isEmpty())
+            return;
+
+        if (this.lostParts == null)
+            this.lostParts = new HashMap<>();
+
+        this.lostParts.put(grpId, lostParts.stream().mapToInt(v -> v).toArray());
+    }
+
+    /**
+     * @param grpId Group id.
+     * @return Lost partitions for a group.
+     */
+    @Nullable public Set<Integer> lostPartitions(int grpId) {
+        if (lostParts == null)
+            return null;
+
+        int[] parts = lostParts.get(grpId);
+
+        if (parts == null)
+            return Collections.emptySet();
+
+        return IntStream.of(parts).boxed().collect(Collectors.toSet());
+    }
+
+    /**
+     * @param grpId Cache group ID.
+     * @return Partition update counters.
+     */
+    public CachePartitionFullCountersMap partitionUpdateCounters(int grpId) {
+        synchronized (partCntrs) {
+            return partCntrs.get(grpId);
+        }
+    }
+
+    /**
+     * @return Partitions history suppliers.
+     */
+    public Map<UUID, Map<GroupPartitionIdPair, Long>> partitionHistorySuppliers() {
+        return partHistSuppliers;
+    }
+
+    /**
+     *
+     */
+    public Set<Integer> partsToReload(UUID nodeId, int grpId) {
+        if (partsToReload == null)
+            return Collections.emptySet();
+
+        synchronized (partsToReload) {
+            Map<Integer, Set<Integer>> nodeMap = partsToReload.get(nodeId);
+
+            return nodeMap == null ? Collections.emptySet() : (Set<Integer>)F.emptyIfNull(nodeMap.get(grpId));
+        }
+    }
+
+    /**
+     * Supplies partition sizes map for all cache groups.
+     *
+     * @param partsSizes Partitions sizes map.
+     */
+    public void partitionSizes(Map<Integer, Map<Integer, Long>> partsSizes) {
+        this.partsSizes = partsSizes;
+    }
+
+    /**
+     * @return Partition sizes map (grpId, (partId, partSize)).
+     */
+    public Map<Integer, Map<Integer, Long>> partitionSizes() {
+        return partsSizes;
+    }
+
+    /**
+     * @return Errors map.
+     */
+    @Nullable Map<UUID, Throwable> getErrorsMap() {
+        return errMsgs == null ? null : F.viewReadOnly(errMsgs, e -> e.error());
+    }
+
+    /**
+     * @param errs Errors map.
+     */
+    void setErrorsMap(Map<UUID, Throwable> errs) {
+        errMsgs = new HashMap<>();
+
+        for (Map.Entry<UUID, Throwable> e : errs.entrySet())
+            errMsgs.put(e.getKey(), new ErrorMessage(e.getValue()));
+    }
+
+    /**
+     * Rebalance finished.
+     */
+    public boolean rebalanced() {
+        return (flags & REBALANCED_FLAG_MASK) != 0;
+    }
+
+    /**
+     * @param rebalanced {@code True} if data is fully rebalanced.
+     */
+    public void rebalanced(boolean rebalanced) {
+        flags = rebalanced ? (byte)(flags | REBALANCED_FLAG_MASK) : (byte)(flags & ~REBALANCED_FLAG_MASK);
+    }
+
+    /** Prepares this partitions map to send to another node. */
+    public void prepareToSend() {
+        if (!F.isEmpty(parts) && locParts == null)
+            locParts = copyPartitionsMap(parts);
+    }
+
+    /**
+     * @return Topology version.
+     */
+    @Override public AffinityTopologyVersion topologyVersion() {
+        return topVer;
+    }
+
+    /**
+     * @param topVer Topology version.
+     */
+    public void topologyVersion(AffinityTopologyVersion topVer) {
+        this.topVer = topVer;
+    }
+
+    /** Properly unwraps the partitions map after receiving from another node. */
+    public GridDhtPartitionsFullMessage received() {
+        if (locParts != null && parts == null) {
+            parts = copyPartitionsMap(locParts);
+
+            if (dupPartsData != null) {
+                for (Map.Entry<Integer, Integer> e : dupPartsData.entrySet()) {
+                    GridDhtPartitionFullMap map1 = parts.get(e.getKey());
+                    GridDhtPartitionFullMap map2 = parts.get(e.getValue());
+
+                    assert map1 != null : e.getKey();
+                    assert map2 != null : e.getValue();
+                    assert map1.size() == map2.size();
+
+                    for (Map.Entry<UUID, GridDhtPartitionMap> e0 : map2.entrySet()) {
+                        GridDhtPartitionMap partMap1 = map1.get(e0.getKey());
+
+                        assert partMap1 != null && partMap1.map().isEmpty() : partMap1;
+                        assert !partMap1.hasMovingPartitions() : partMap1;
+
+                        GridDhtPartitionMap partMap2 = e0.getValue();
+
+                        assert partMap2 != null;
+
+                        for (Map.Entry<Integer, GridDhtPartitionState> stateEntry : partMap2.entrySet())
+                            partMap1.put(stateEntry.getKey(), stateEntry.getValue());
+                    }
+                }
+            }
+        }
+
+        if (parts == null)
+            parts = new HashMap<>();
+
+        return this;
+    }
+
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridDhtPartitionsFullMessage.class, this, "partCnt", parts != null ? parts.size() : 0,
+            "super", super.toString());
+    }
+
+    /**
+     * Merges (replaces with newer) partitions map from given {@code other} full message.
+     *
+     * @param other Other full message.
+     */
+    public void merge(GridDhtPartitionsFullMessage other, GridDiscoveryManager discovery) {
+        assert other.exchangeId() == null && exchangeId() == null :
+            "Both current and merge full message must have exchangeId == null"
+                + other.exchangeId() + "," + exchangeId();
+
+        for (Map.Entry<Integer, GridDhtPartitionFullMap> grpAndMap : other.partitions().entrySet()) {
+            int grpId = grpAndMap.getKey();
+            GridDhtPartitionFullMap updMap = grpAndMap.getValue();
+
+            GridDhtPartitionFullMap currMap = partitions().get(grpId);
+
+            if (currMap == null)
+                partitions().put(grpId, updMap);
+            else {
+                ClusterNode curMapSentBy = discovery.node(currMap.nodeId());
+                ClusterNode newMapSentBy = discovery.node(updMap.nodeId());
+
+                if (newMapSentBy == null)
+                    continue;
+
+                if (curMapSentBy == null || newMapSentBy.order() > curMapSentBy.order() || updMap.compareTo(currMap) >= 0)
+                    partitions().put(grpId, updMap);
+            }
+        }
+    }
+
+    /**
+     * Cleans up resources to avoid excessive memory usage.
+     */
+    public void cleanUp() {
+        locParts = null;
+        partCntrs = null;
+        partsSizes = null;
+    }
+
+    /** */
+    private Map<Integer, GridDhtPartitionFullMap> copyPartitionsMap(Map<Integer, GridDhtPartitionFullMap> src) {
+        Map<Integer, GridDhtPartitionFullMap> map = new HashMap<>(src.size());
+
+        for (Map.Entry<Integer, GridDhtPartitionFullMap> entry : src.entrySet()) {
+            GridDhtPartitionFullMap val = entry.getValue();
+
+            map.put(
+                entry.getKey(),
+                new GridDhtPartitionFullMap(val.nodeId(), val.nodeOrder(), val.updateSequence(), val, false)
+            );
+        }
+
+        return map;
+    }
+}

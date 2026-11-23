@@ -1,0 +1,194 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.managers.communication;
+
+import org.apache.ignite.internal.ExecutorAwareMessage;
+import org.apache.ignite.internal.GridTopicMessage;
+import org.apache.ignite.internal.NioField;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.StripedMessage;
+import org.apache.ignite.internal.thread.context.OperationContextSnapshotMessage;
+import org.apache.ignite.internal.util.nio.GridNioServer.MessageWrapper;
+import org.apache.ignite.internal.util.tostring.GridToStringInclude;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.apache.ignite.plugin.extensions.communication.AbstractMessage;
+import org.apache.ignite.plugin.extensions.communication.Message;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Wrapper for all grid messages.
+ */
+public class GridIoMessage extends AbstractMessage implements StripedMessage, MessageWrapper {
+    /** Policy. */
+    @Order(0)
+    byte plc;
+
+    /** Topic message. */
+    @NioField
+    @Order(1)
+    @GridToStringInclude
+    GridTopicMessage topicMsg;
+
+    /** Message ordered flag. */
+    @Order(2)
+    boolean ordered;
+
+    /** Message timeout. */
+    @Order(3)
+    long timeout;
+
+    /** Whether message can be skipped on timeout. */
+    @Order(4)
+    boolean skipOnTimeout;
+
+    /** Message. */
+    @Order(5)
+    Message msg;
+
+    /** Effective operation context attributes to propagate. */
+    @Order(6)
+    @GridToStringInclude
+    @Nullable OperationContextSnapshotMessage opCtxSnp;
+
+    /** Set once the payload is marshalled; guards double marshal and unmarshalled transmit. Not on the wire. */
+    private boolean marshalled;
+
+    /**
+     * Default constructor.
+     */
+    public GridIoMessage() {
+        // No-op.
+    }
+
+    /**
+     * @param plc Policy.
+     * @param topic Communication topic.
+     * @param msg Message.
+     * @param ordered Message ordered flag.
+     * @param timeout Timeout.
+     * @param skipOnTimeout Whether message can be skipped on timeout.
+     * @param opCtxSnp Operation Context snapshot.
+     */
+    public GridIoMessage(
+        byte plc,
+        Object topic,
+        Message msg,
+        boolean ordered,
+        long timeout,
+        boolean skipOnTimeout,
+        @Nullable OperationContextSnapshotMessage opCtxSnp
+    ) {
+        assert topic != null;
+        assert msg != null;
+
+        this.plc = plc;
+        this.msg = msg;
+        topicMsg = new GridTopicMessage(topic);
+        this.ordered = ordered;
+        this.timeout = timeout;
+        this.skipOnTimeout = skipOnTimeout;
+        this.opCtxSnp = opCtxSnp;
+    }
+
+    /**
+     * @return Policy.
+     */
+    byte policy() {
+        return plc;
+    }
+
+    /**
+     * @return Topic.
+     */
+    Object topic() {
+        return GridTopicMessage.topic(topicMsg);
+    }
+
+    /**
+     * @return Topic ordinal.
+     */
+    int topicOrdinal() {
+        return GridTopicMessage.ordinal(topicMsg);
+    }
+
+    /** {@inheritDoc} */
+    @Override public Message message() {
+        return msg;
+    }
+
+    /**
+     * @return Message timeout.
+     */
+    public long timeout() {
+        return timeout;
+    }
+
+    /**
+     * @return Whether message can be skipped on timeout.
+     */
+    public boolean skipOnTimeout() {
+        return skipOnTimeout;
+    }
+
+    /** Marks this message as marshalled. */
+    void markMarshalled() {
+        marshalled = true;
+    }
+
+    /** @return {@code true} if this message has been marshalled. */
+    boolean marshalled() {
+        return marshalled;
+    }
+
+    /**
+     * @return {@code True} if message is ordered, {@code false} otherwise.
+     */
+    boolean isOrdered() {
+        return ordered;
+    }
+
+    /** {@inheritDoc} */
+    @Override public boolean equals(Object obj) {
+        throw new AssertionError();
+    }
+
+    /** {@inheritDoc} */
+    @Override public int hashCode() {
+        throw new AssertionError();
+    }
+
+    /** {@inheritDoc} */
+    @Override public int stripeIdx() {
+        return msg instanceof StripedMessage ? ((StripedMessage)msg).stripeIdx() : NO_STRIPE;
+    }
+
+    /**
+     * @return Executor name (if available).
+     */
+    @Nullable public String executorName() {
+        if (msg instanceof ExecutorAwareMessage)
+            return ((ExecutorAwareMessage)msg).executorName();
+
+        return null;
+    }
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridIoMessage.class, this);
+    }
+}

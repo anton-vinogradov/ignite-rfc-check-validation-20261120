@@ -1,0 +1,135 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.cache.distributed.dht.atomic;
+
+import java.util.Collection;
+import java.util.List;
+import org.apache.ignite.IgniteCheckedException;
+import org.apache.ignite.IgniteLogger;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.processors.cache.GridCacheDeployable;
+import org.apache.ignite.internal.processors.cache.GridCacheIdMessage;
+import org.apache.ignite.internal.processors.cache.GridCacheSharedContext;
+import org.apache.ignite.internal.processors.cache.KeyCacheObject;
+import org.apache.ignite.internal.util.tostring.GridToStringInclude;
+import org.apache.ignite.internal.util.typedef.internal.S;
+
+/**
+ * DHT atomic cache backup update response.
+ */
+public class GridDhtAtomicUpdateResponse extends GridCacheIdMessage implements GridCacheDeployable {
+    /** Message index. */
+    public static final int CACHE_MSG_IDX = nextIndexId();
+
+    /** Future version. */
+    @Order(0)
+    long futId;
+
+    /** */
+    @Order(1)
+    UpdateErrors errs;
+
+    /** Evicted readers. */
+    @GridToStringInclude
+    @Order(2)
+    List<KeyCacheObject> nearEvicted;
+
+    /** */
+    @Order(3)
+    int partId;
+
+    /**
+     * Empty constructor.
+     */
+    public GridDhtAtomicUpdateResponse() {
+        // No-op.
+    }
+
+    /**
+     * @param cacheId Cache ID.
+     * @param partId Partition.
+     * @param futId Future ID.
+     */
+    public GridDhtAtomicUpdateResponse(int cacheId, int partId, long futId) {
+        this.cacheId = cacheId;
+        this.partId = partId;
+        this.futId = futId;
+    }
+
+    /** {@inheritDoc} */
+    @Override public int lookupIndex() {
+        return CACHE_MSG_IDX;
+    }
+
+    /** @return Future version. */
+    public long futureId() {
+        return futId;
+    }
+
+    /**
+     * Sets update error.
+     *
+     * @param err Error.
+     */
+    public void onError(IgniteCheckedException err) {
+        if (errs == null)
+            errs = new UpdateErrors();
+
+        errs.error(err);
+    }
+
+    /** {@inheritDoc} */
+    @Override public Throwable error() {
+        return errs != null ? errs.error() : null;
+    }
+
+    /**
+     * @return Evicted readers.
+     */
+    public Collection<KeyCacheObject> nearEvicted() {
+        return nearEvicted;
+    }
+
+    /**
+     * @param nearEvicted Evicted near cache keys.
+     */
+    public void nearEvicted(List<KeyCacheObject> nearEvicted) {
+        this.nearEvicted = nearEvicted;
+    }
+
+    /** {@inheritDoc} */
+    @Override public int stripeIdx() {
+        return partId;
+    }
+
+    /** {@inheritDoc} */
+    @Override public boolean addDeploymentInfo() {
+        return addDepInfo;
+    }
+
+    /** {@inheritDoc} */
+    @Override public IgniteLogger messageLogger(GridCacheSharedContext ctx) {
+        return ctx.atomicMessageLogger();
+    }
+
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridDhtAtomicUpdateResponse.class, this);
+    }
+}

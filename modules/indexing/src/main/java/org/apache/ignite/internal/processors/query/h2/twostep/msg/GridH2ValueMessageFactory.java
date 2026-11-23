@@ -1,0 +1,177 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.query.h2.twostep.msg;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
+import java.util.List;
+import org.apache.ignite.IgniteCheckedException;
+import org.apache.ignite.internal.GridKernalContext;
+import org.apache.ignite.internal.managers.communication.IgniteMessageFactory;
+import org.apache.ignite.internal.processors.query.h2.QueryTableSerializer;
+import org.apache.ignite.internal.processors.query.h2.opt.GridH2ValueCacheObject;
+import org.apache.ignite.plugin.extensions.communication.Message;
+import org.apache.ignite.plugin.extensions.communication.MessageFactoryProvider;
+import org.h2.value.Value;
+
+/**
+ * H2 Value message factory.
+ */
+public class GridH2ValueMessageFactory implements MessageFactoryProvider {
+    /** {@inheritDoc} */
+    @Override public void registerAll(IgniteMessageFactory factory) {
+        factory.register(-4, new GridH2NullSerializer());
+        factory.register(-5, new GridH2BooleanSerializer());
+        factory.register(-6, new GridH2ByteSerializer());
+        factory.register(-7, new GridH2ShortSerializer());
+        factory.register(-8, new GridH2IntegerSerializer());
+        factory.register(-9, new GridH2LongSerializer());
+        factory.register(-10, new GridH2DecimalSerializer());
+        factory.register(-11, new GridH2DoubleSerializer());
+        factory.register(-12, new GridH2FloatSerializer());
+        factory.register(-13, new GridH2TimeSerializer());
+        factory.register(-14, new GridH2DateSerializer());
+        factory.register(-15, new GridH2TimestampSerializer());
+        factory.register(-16, new GridH2BytesSerializer());
+        factory.register(-17, new GridH2StringSerializer());
+        factory.register(-18, new GridH2ArraySerializer());
+        factory.register(-19, new GridH2JavaObjectSerializer());
+        factory.register(-20, new GridH2UuidSerializer());
+        factory.register(-21, new GridH2GeometrySerializer());
+        factory.register(-22, new GridH2CacheObjectSerializer());
+        factory.register(-30, new GridH2IndexRangeRequestSerializer());
+        factory.register(-31, new GridH2IndexRangeResponseSerializer());
+        factory.register(-32, new GridH2RowMessageSerializer());
+        factory.register(-33, new GridH2QueryRequestSerializer());
+        factory.register(-34, new GridH2RowRangeSerializer());
+        factory.register(-35, new GridH2RowRangeBoundsSerializer());
+        factory.register(-54, new QueryTableSerializer());
+        factory.register(-55, new GridH2DmlRequestSerializer());
+        factory.register(-56, new GridH2DmlResponseSerializer());
+    }
+
+    /**
+     * @param src Source values.
+     * @param cnt Number of columns to actually send.
+     * @return Destination collection.
+     * @throws IgniteCheckedException If failed.
+     */
+    public static Collection<Message> toMessages(Collection<Value[]> src, int cnt)
+        throws IgniteCheckedException {
+        List<Message> dst = new ArrayList<>(src.size() * cnt);
+
+        for (Value[] row : src) {
+            assert row.length >= cnt;
+
+            for (int i = 0; i < cnt; i++)
+                dst.add(toMessage(row[i]));
+        }
+
+        return dst;
+    }
+
+    /**
+     * @param src Source iterator.
+     * @param dst Array to fill with values.
+     * @param ctx Kernal context.
+     * @return Filled array.
+     * @throws IgniteCheckedException If failed.
+     */
+    public static Value[] fillArray(Iterator<? extends Message> src, Value[] dst, GridKernalContext ctx)
+        throws IgniteCheckedException {
+        for (int i = 0; i < dst.length; i++) {
+            Message msg = src.next();
+
+            dst[i] = ((GridH2ValueMessage)msg).value(ctx);
+        }
+
+        return dst;
+    }
+
+    /**
+     * @param v Value.
+     * @return Message.
+     * @throws IgniteCheckedException If failed.
+     */
+    public static GridH2ValueMessage toMessage(Value v) throws IgniteCheckedException {
+        switch (v.getType()) {
+            case Value.NULL:
+                return GridH2Null.INSTANCE;
+
+            case Value.BOOLEAN:
+                return new GridH2Boolean(v);
+
+            case Value.BYTE:
+                return new GridH2Byte(v);
+
+            case Value.SHORT:
+                return new GridH2Short(v);
+
+            case Value.INT:
+                return new GridH2Integer(v);
+
+            case Value.LONG:
+                return new GridH2Long(v);
+
+            case Value.DECIMAL:
+                return new GridH2Decimal(v);
+
+            case Value.DOUBLE:
+                return new GridH2Double(v);
+
+            case Value.FLOAT:
+                return new GridH2Float(v);
+
+            case Value.DATE:
+                return new GridH2Date(v);
+
+            case Value.TIME:
+                return new GridH2Time(v);
+
+            case Value.TIMESTAMP:
+                return new GridH2Timestamp(v);
+
+            case Value.BYTES:
+                return new GridH2Bytes(v);
+
+            case Value.STRING:
+            case Value.STRING_FIXED:
+            case Value.STRING_IGNORECASE:
+                return new GridH2String(v);
+
+            case Value.ARRAY:
+                return new GridH2Array(v);
+
+            case Value.JAVA_OBJECT:
+                if (v instanceof GridH2ValueCacheObject)
+                    return new GridH2CacheObject((GridH2ValueCacheObject)v);
+
+                return new GridH2JavaObject(v);
+
+            case Value.UUID:
+                return new GridH2Uuid(v);
+
+            case Value.GEOMETRY:
+                return new GridH2Geometry(v);
+
+            default:
+                throw new IllegalStateException("Unsupported H2 type: " + v.getType());
+        }
+    }
+}

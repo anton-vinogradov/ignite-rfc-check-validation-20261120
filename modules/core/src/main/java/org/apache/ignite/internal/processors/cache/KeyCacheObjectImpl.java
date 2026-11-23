@@ -1,0 +1,149 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.cache;
+
+import java.util.Objects;
+import org.apache.ignite.IgniteCheckedException;
+import org.apache.ignite.internal.util.IgniteUtils;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ *
+ */
+public class KeyCacheObjectImpl extends CacheObjectAdapter implements KeyCacheObject {
+    /** */
+    private static final long serialVersionUID = 0L;
+
+    /** */
+    private int part = -1;
+
+    /**
+     *
+     */
+    public KeyCacheObjectImpl() {
+        // No-op.
+    }
+
+    /**
+     * @param val Value.
+     * @param valBytes Value bytes.
+     * @param part Partition.
+     */
+    public KeyCacheObjectImpl(Object val, byte[] valBytes, int part) {
+        this.val = val;
+        this.valBytes = valBytes;
+        this.part = part;
+    }
+
+    /** {@inheritDoc} */
+    @Override public KeyCacheObject copy(int part) {
+        if (this.part == part)
+            return this;
+
+        return new KeyCacheObjectImpl(val, valBytes, part);
+    }
+
+    /** {@inheritDoc} */
+    @Override public int partition() {
+        return part;
+    }
+
+    /** {@inheritDoc} */
+    @Override public void partition(int part) {
+        this.part = part;
+    }
+
+    /** {@inheritDoc} */
+    @Override public byte[] valueBytes(CacheObjectValueContext ctx) throws IgniteCheckedException {
+        if (valBytes == null)
+            valBytes = ctx.marshal(val);
+
+        return valBytes;
+    }
+
+    /** {@inheritDoc} */
+    @Override public boolean internal() {
+        assert val != null;
+
+        return val instanceof GridCacheInternal;
+    }
+
+    /** {@inheritDoc} */
+    @Override public boolean isPlatformType() {
+        return true;
+    }
+
+    /** {@inheritDoc} */
+    @Nullable @Override public <T> T value(CacheObjectValueContext ctx, boolean cpy) {
+        return value(ctx, cpy, null);
+    }
+
+    /** {@inheritDoc} */
+    @Nullable @Override public <T> T value(CacheObjectValueContext ctx, boolean cpy, ClassLoader ldr) {
+        assert val != null;
+
+        return (T)val;
+    }
+
+    /** {@inheritDoc} */
+    @Override public CacheObject prepareForCache(CacheObjectValueContext ctx) {
+        return this;
+    }
+
+    /** {@inheritDoc} */
+    @Override public int hashCode() {
+        if (val == null)
+            throw new CacheObjectNotResolvedException();
+
+        return IgniteUtils.hashCode(val);
+    }
+
+    /** {@inheritDoc} */
+    @Override public void marshal(CacheObjectValueContext ctx) throws IgniteCheckedException {
+        if (valBytes == null)
+            valBytes = ctx.marshal(val);
+    }
+
+    /** {@inheritDoc} */
+    @Override public void unmarshal(CacheObjectValueContext ctx, ClassLoader ldr) throws IgniteCheckedException {
+        if (val == null) {
+            assert valBytes != null;
+
+            val = ctx.unmarshal(valBytes, ldr);
+        }
+    }
+
+    /** {@inheritDoc} */
+    @Override public boolean equals(Object obj) {
+        if (!(obj instanceof KeyCacheObjectImpl))
+            return false;
+
+        KeyCacheObjectImpl other = (KeyCacheObjectImpl)obj;
+
+        return Objects.deepEquals(val, other.val);
+    }
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(S.includeSensitive() ? getClass().getSimpleName() : "KeyCacheObject",
+            "part", part, true,
+            "val", val, true,
+            "hasValBytes", valBytes != null, false);
+    }
+}

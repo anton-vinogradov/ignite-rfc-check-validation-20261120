@@ -1,0 +1,140 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.ignite.internal.processors.cache.distributed.dht;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import org.apache.ignite.IgniteCheckedException;
+import org.apache.ignite.internal.Order;
+import org.apache.ignite.internal.processors.cache.DeployableMessage;
+import org.apache.ignite.internal.processors.cache.GridCacheContext;
+import org.apache.ignite.internal.processors.cache.GridCacheEntryInfo;
+import org.apache.ignite.internal.processors.cache.GridCacheSharedContext;
+import org.apache.ignite.internal.processors.cache.distributed.GridDistributedLockResponse;
+import org.apache.ignite.internal.processors.cache.version.GridCacheVersion;
+import org.apache.ignite.internal.util.tostring.GridToStringInclude;
+import org.apache.ignite.internal.util.typedef.internal.S;
+import org.apache.ignite.lang.IgniteUuid;
+
+/**
+ * DHT cache lock response.
+ */
+@SuppressWarnings("AssignmentOrReturnOfFieldWithMutableType")
+public class GridDhtLockResponse extends GridDistributedLockResponse implements DeployableMessage {
+    /** Mini future ID. */
+    @Order(0)
+    IgniteUuid miniId;
+
+    /** Invalid partitions. */
+    @GridToStringInclude
+    @Order(1)
+    Collection<Integer> invalidParts;
+
+    /** Preload entries returned from backup. */
+    @Order(2)
+    List<GridCacheEntryInfo> preloadEntries;
+
+    /**
+     * Empty constructor.
+     */
+    public GridDhtLockResponse() {
+        // No-op.
+    }
+
+    /**
+     * @param lockVer Lock version.
+     * @param futId Future ID.
+     * @param miniId Mini future ID.
+     * @param cnt Key count.
+     */
+    public GridDhtLockResponse(int cacheId, GridCacheVersion lockVer, IgniteUuid futId, IgniteUuid miniId, int cnt) {
+        super(cacheId, lockVer, futId, cnt);
+
+        assert miniId != null;
+
+        this.miniId = miniId;
+    }
+
+    /**
+     * @param lockVer Lock ID.
+     * @param futId Future ID.
+     * @param miniId Mini future ID.
+     * @param err Error.
+     */
+    public GridDhtLockResponse(int cacheId, GridCacheVersion lockVer, IgniteUuid futId, IgniteUuid miniId,
+        Throwable err) {
+        super(cacheId, lockVer, futId, err);
+
+        assert miniId != null;
+
+        this.miniId = miniId;
+    }
+
+    /** @return Mini future ID. */
+    public IgniteUuid miniId() {
+        return miniId;
+    }
+
+    /**
+     * @param part Invalid partition.
+     */
+    public void addInvalidPartition(int part) {
+        if (invalidParts == null)
+            invalidParts = new HashSet<>();
+
+        invalidParts.add(part);
+    }
+
+    /** @return Invalid partitions. */
+    public Collection<Integer> invalidPartitions() {
+        return invalidParts;
+    }
+
+    /**
+     * Adds preload entry to lock response.
+     *
+     * @param info Info to add.
+     */
+    public void addPreloadEntry(GridCacheEntryInfo info) {
+        if (preloadEntries == null)
+            preloadEntries = new ArrayList<>();
+
+        preloadEntries.add(info);
+    }
+
+    /** @return Preload entries returned from backup. */
+    public Collection<GridCacheEntryInfo> preloadEntries() {
+        return preloadEntries;
+    }
+
+    /** {@inheritDoc} */
+    @Override public void deploy(GridCacheSharedContext<?, ?> ctx) throws IgniteCheckedException {
+        if (preloadEntries != null) {
+            GridCacheContext<?, ?> cctx = ctx.cacheContext(cacheId);
+
+            deployInfos(preloadEntries, cctx);
+        }
+    }
+
+    /** {@inheritDoc} */
+    @Override public String toString() {
+        return S.toString(GridDhtLockResponse.class, this, super.toString());
+    }
+}
