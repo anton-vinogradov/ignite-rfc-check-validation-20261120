@@ -82,9 +82,6 @@ import static org.apache.ignite.IgniteSystemProperties.IGNITE_DEFAULT_DISK_PAGE_
  * properties are optional, so users should only change what they need.
  */
 public class CacheConfiguration<K, V> extends MutableConfiguration<K, V> implements CacheConfigurationDefaults {
-    /** Sample public constant for the private validation run. */
-    public static final int VALIDATION_API_VALUE = 1;
-
     /** */
     private static final long serialVersionUID = 0L;
 
