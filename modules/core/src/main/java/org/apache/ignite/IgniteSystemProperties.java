@@ -1364,7 +1364,6 @@ public final class IgniteSystemProperties extends IgniteCommonsSystemProperties 
      * eviction parallelism.
      */
     @Deprecated
-    @SystemProperty(value = "Number of concurrent operation for evict partitions", type = Integer.class)
     public static final String IGNITE_EVICTION_PERMITS = "IGNITE_EVICTION_PERMITS";
 
     /**
