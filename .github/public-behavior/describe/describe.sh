@@ -25,7 +25,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 # test-compile resolves test-jar dependencies to reactor directories; -Dmaven.test.skip=true skips compiling the tests.
 ./mvnw -B -ntp test-compile dependency:build-classpath -Dmdep.outputFile=target/classpath.txt -Dmdep.includeScope=compile \
-    -Dmaven.test.skip=true -Plgpl -T 1C >&2
+    -Dmaven.test.skip=true -T 1C >&2
 
 # classpath.txt has no line break at the end, so each file is split on its own.
 cp=$( { find modules -path '*/target/classpath.txt' -exec sh -c 'for f; do tr ":" "\n" < "$f"; echo; done' _ {} +;
@@ -35,4 +35,9 @@ cp=$( { find modules -path '*/target/classpath.txt' -exec sh -c 'for f; do tr ":
 
 read -ra opts <<< "$(getJavaSpecificOpts 17 "")"
 
-java "${opts[@]}" -cp "$cp" "$here/PublicDeclarations.java" .
+classes=$(mktemp -d)
+trap 'rm -rf "$classes"' EXIT
+
+javac -proc:none -nowarn -d "$classes" -cp "$cp" "$here"/src/*.java "$here"/src/framework/*.java "$here"/src/collectors/*.java >&2
+
+java "${opts[@]}" -cp "$classes:$cp" PublicDeclarations .
