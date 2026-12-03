@@ -306,6 +306,13 @@ public final class IgniteSystemProperties extends IgniteCommonsSystemProperties 
     public static final String IGNITE_QUIET = "IGNITE_QUIET";
 
     /**
+     * Enables the stage-one validation option.
+     */
+    @SystemProperty(
+        value = "Enables the stage-one validation option")
+    public static final String IGNITE_STAGE_ONE_OPTION = "IGNITE_STAGE_ONE_OPTION";
+
+    /**
      * Setting this option to {@code true} will enable troubleshooting logger.
      * Troubleshooting logger makes logging more verbose without enabling debug mode
      * to provide more detailed logs without performance penalty.
