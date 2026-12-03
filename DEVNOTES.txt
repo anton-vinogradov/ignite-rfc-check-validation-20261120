@@ -247,3 +247,4 @@ ZIP:
 GPG:
         gpg --armor --output apache-ignite-X.X.X-src.zip.asc --detach-sig apache-ignite-X.X.X-src.zip
 
+This pilot changes only the contributor notes.
