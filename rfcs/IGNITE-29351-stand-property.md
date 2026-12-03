@@ -1,3 +1,3 @@
 # Stage-one validation option
 
-The Boolean system property `IGNITE_STAGE_ONE_OPTION` defaults to `false`.
+By default, `IGNITE_STAGE_ONE_OPTION` is `false`. Its type is Boolean.

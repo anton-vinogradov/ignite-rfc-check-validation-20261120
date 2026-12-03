@@ -305,7 +305,9 @@ public final class IgniteSystemProperties extends IgniteCommonsSystemProperties 
         "Ignite they start by default in quiet mode. You can supply -v flag to override it", defaults = "true")
     public static final String IGNITE_QUIET = "IGNITE_QUIET";
 
-    /** Enables the stage-one validation option. */
+    /**
+     * Enables the stage-one validation option.
+     */
     @SystemProperty(
         value = "Enables the stage-one validation option")
     public static final String IGNITE_STAGE_ONE_OPTION = "IGNITE_STAGE_ONE_OPTION";
