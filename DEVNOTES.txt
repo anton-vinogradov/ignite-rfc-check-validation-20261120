@@ -247,3 +247,5 @@ ZIP:
 GPG:
         gpg --armor --output apache-ignite-X.X.X-src.zip.asc --detach-sig apache-ignite-X.X.X-src.zip
 
+
+This update to the contributor notes exercises the check on a new commit.
