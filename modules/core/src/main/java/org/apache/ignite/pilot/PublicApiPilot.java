@@ -27,6 +27,7 @@ import org.apache.ignite.lang.IgniteExperimental;
 public abstract class PublicApiPilot<T> extends PilotStore<String> implements PilotLimits, PilotDefaults {
     public static final int PAGE_SIZE = 20;
 
+    @IgniteExperimental
     public abstract T read(int index);
 
     public T copy(T value) {
