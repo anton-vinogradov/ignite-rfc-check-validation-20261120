@@ -300,7 +300,7 @@ public final class IgniteSystemProperties extends IgniteCommonsSystemProperties 
      * Note that if you use <tt>ignite.{sh|bat}</tt> scripts to start Ignite they
      * start by default in quiet mode. You can supply <tt>-v</tt> flag to override it.
      */
-    @SystemProperty(value = "In quiet mode, only warning and errors are printed into the log additionally to a " +
+    @SystemProperty(value = "In quiet mode, only warnings and errors are printed into the log additionally to a " +
         "shortened version of standard output on the start. Note that if you use ignite.{sh|bat} scripts to start " +
         "Ignite they start by default in quiet mode. You can supply -v flag to override it", defaults = "true")
     public static final String IGNITE_QUIET = "IGNITE_QUIET";
