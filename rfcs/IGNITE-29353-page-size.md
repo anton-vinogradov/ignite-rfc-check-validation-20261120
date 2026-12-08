@@ -18,3 +18,5 @@ limitations under the License.
 # Page size for the test API
 
 Raise the page size from 20 to 25. This file is a test fixture for the public behavior check.
+
+Clients can request a smaller page explicitly.

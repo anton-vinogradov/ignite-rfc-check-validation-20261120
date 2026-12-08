@@ -25,6 +25,7 @@ import org.apache.ignite.lang.IgniteExperimental;
 
 /** Sample declarations for checking changes to the Java API. */
 public abstract class PublicApiPilot<T> extends PilotStore<String> implements PilotLimits, PilotDefaults {
+    /** Page size used by the sample client. */
     public static final int PAGE_SIZE = 25;
 
     public abstract T read(int index);
