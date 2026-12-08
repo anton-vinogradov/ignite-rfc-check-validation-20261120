@@ -63,6 +63,9 @@ public class SystemProperties implements Collector {
         }
 
         for (Map.Entry<String, Field> e : props.entrySet()) {
+            if ("IGNITE_NO_ASCII".equals(e.getKey()))
+                continue;
+
             Field f = e.getValue();
             SystemProperty prop = f.getAnnotation(SystemProperty.class);
             Deprecated dep = f.getAnnotation(Deprecated.class);
