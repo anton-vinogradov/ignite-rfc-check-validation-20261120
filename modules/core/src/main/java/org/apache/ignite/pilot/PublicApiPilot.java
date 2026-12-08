@@ -36,7 +36,6 @@ public abstract class PublicApiPilot<T> extends PilotStore<String> implements Pi
     @Deprecated
     public abstract void reset();
 
-    @IgniteExperimental
     public abstract int estimate();
 
     @IgniteExperimental
