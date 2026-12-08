@@ -63,7 +63,7 @@ public class SystemProperties implements Collector {
         }
 
         for (Map.Entry<String, Field> e : props.entrySet()) {
-            if ("IGNITE_QUIET".equals(e.getKey()))
+            if ("IGNITE_NO_ASCII".equals(e.getKey()))
                 continue;
 
             Field f = e.getValue();
