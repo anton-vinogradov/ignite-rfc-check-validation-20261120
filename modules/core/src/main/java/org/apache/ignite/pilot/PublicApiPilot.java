@@ -24,13 +24,15 @@ import java.lang.annotation.Target;
 import org.apache.ignite.lang.IgniteExperimental;
 
 /** Sample declarations for checking changes to the Java API. */
-public abstract class PublicApiPilot<T> extends PilotStore<String> implements PilotLimits, PilotDefaults {
+public abstract class PublicApiPilot<Item> extends PilotStore<String> implements PilotLimits, PilotDefaults {
     public static final int PAGE_SIZE = 20;
 
-    public abstract T read(int index);
+    public abstract Item read(int index);
 
-    public T copy(T value) {
-        return value;
+    public Item copy(Item item) {
+        Item result = item;
+
+        return result;
     }
 
     @Deprecated
@@ -55,11 +57,11 @@ public abstract class PublicApiPilot<T> extends PilotStore<String> implements Pi
     }
 }
 
-abstract class PilotStore<V> {
-    public abstract V first();
+abstract class PilotStore<Value> {
+    public abstract Value first();
 
     public class Entry {
-        public V value;
+        public Value value;
     }
 }
 
