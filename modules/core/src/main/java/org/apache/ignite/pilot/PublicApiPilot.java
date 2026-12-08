@@ -37,10 +37,10 @@ public abstract class PublicApiPilot<T> extends PilotStore<String> implements Pi
     public abstract void reset();
 
     @IgniteExperimental
-    public abstract int estimate();
+    public abstract long estimate();
 
     @IgniteExperimental
-    public abstract void preview();
+    public abstract void sample(int size);
 
     public enum Mode {
         FAST, SAFE
