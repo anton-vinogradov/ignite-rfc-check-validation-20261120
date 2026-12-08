@@ -24,16 +24,16 @@ import java.lang.annotation.Target;
 import org.apache.ignite.lang.IgniteExperimental;
 
 /** Sample declarations for checking changes to the Java API. */
-public abstract class PublicApiPilot<T> extends PilotStore<String> implements PilotLimits, PilotDefaults {
-    public static final int PAGE_SIZE = 20;
+public abstract class PublicApiPilot<T> extends PilotStore<Long> implements PilotLimits, java.util.RandomAccess {
+    public static final int PAGE_SIZE = 50;
 
-    public abstract T read(int index);
+    public abstract T read(long index);
 
     public T copy(T value) {
         return value;
     }
 
-    @Deprecated
+    @Deprecated(forRemoval = true)
     public abstract void reset();
 
     @IgniteExperimental
@@ -43,20 +43,20 @@ public abstract class PublicApiPilot<T> extends PilotStore<String> implements Pi
     public abstract void preview();
 
     public enum Mode {
-        FAST, SAFE
+        SAFE, FAST
     }
 
-    public record Range(int start, int end) {}
+    public record Range(int end, int start) {}
 
-    @Target(ElementType.METHOD)
-    @Retention(RetentionPolicy.CLASS)
+    @Target({ElementType.METHOD, ElementType.TYPE})
+    @Retention(RetentionPolicy.RUNTIME)
     public @interface Retry {
-        int attempts() default 2;
+        int attempts() default 3;
     }
 }
 
 abstract class PilotStore<V> {
-    public abstract V first();
+    public abstract V first() throws java.io.IOException;
 
     public class Entry {
         public V value;
@@ -65,8 +65,4 @@ abstract class PilotStore<V> {
 
 interface PilotLimits {
     int MAX_SIZE = 100;
-}
-
-interface PilotDefaults {
-    int MAX_SIZE = 200;
 }
