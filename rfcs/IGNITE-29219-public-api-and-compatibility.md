@@ -75,3 +75,7 @@ Document supported client/server version combinations, data upgrade paths, and J
 - **Node-to-node protocols:** internal communication and discovery protocols.
 - **Diagnostics:** stack traces and log wording that the interface does not guarantee.
 - **Timing:** execution timing that the interface does not guarantee.
+
+## Test repository example
+
+The sample API changes its page size from 20 to 30.
