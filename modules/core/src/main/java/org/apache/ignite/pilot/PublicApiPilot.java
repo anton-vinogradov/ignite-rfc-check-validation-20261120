@@ -29,8 +29,6 @@ public abstract class PublicApiPilot<T> extends PilotStore<String> implements Pi
 
     public abstract T read(int index);
 
-    public abstract T readLast();
-
     public T copy(T value) {
         return value;
     }
