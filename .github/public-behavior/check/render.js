@@ -45,7 +45,7 @@ function diffBlock(text) {
  *      with the file name and the line.
  */
 function diffLine(sign, f, val, last, lineChars) {
-    const note = f.kind === 'deprecated-removal' ? ' [deprecated]' : '';
+    const note = { 'deprecated-removal': ` [${f.hint || 'deprecated'}]`, 'experimental': ' [experimental]' }[f.kind] || '';
     const text = sign + ' ' + f.key + (val ? ': ' + val : '');
     const where = last ? note + (f.location ? ' (' + f.location + ')' : '') : '';
 
@@ -112,7 +112,7 @@ function rfcLink(rfc, links) {
 function title(res) {
     return {
         'clean': 'No public behavior changes',
-        'review': 'Review the removed deprecated declarations',
+        'review': 'Review deprecated or experimental changes',
         'check': 'Review the changes to the check',
         'rfc-found': 'Review the RFC',
         'rfc-name': 'Fix the RFC filename',
@@ -159,10 +159,10 @@ function render(res, links, limits = {}) {
     }
 
     if (res.outcome === 'review') {
-        out.push(`This PR removes deprecated declarations. The [RFC process](${PROCESS_URL}) lets authors remove APIs ` +
-            'deprecated before it without an RFC.',
+        out.push(`This PR removes deprecated declarations or changes experimental API. The [RFC process](${PROCESS_URL}) lets ` +
+            'authors remove APIs deprecated before it without an RFC, and experimental APIs may change in any release.',
             '',
-            'Reviewer: decide whether these removals need an RFC, for example by when each declaration was deprecated.');
+            'Reviewer: decide whether these changes need an RFC. For a removed declaration, check when it was deprecated.');
     }
     else if (res.outcome === 'check') {
         out.push('This PR changes only the check. The target branch is described by its own version of the check and this PR by ' +
@@ -185,7 +185,7 @@ function render(res, links, limits = {}) {
             `The [RFC process](${PROCESS_URL}) requires an RFC for such changes, including compatible additions.`,
             '',
             `Add or update an RFC file in this PR, for example ${code(RFC_EXAMPLE)}. ` +
-            'Or link an existing RFC file on the target branch from the PR description.');
+            'If the target branch already has an RFC for this change, add a link to that file in the PR description.');
 
         if (res.badLinks.length > 0) {
             out.push('', ...res.badLinks.map(l => `- ${code(l.path)} ` + {
